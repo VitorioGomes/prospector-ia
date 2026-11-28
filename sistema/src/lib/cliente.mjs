@@ -84,7 +84,8 @@ export async function garantirTela() {
   const servidor = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "servidor.mjs");
   spawn(process.execPath, [servidor], { cwd: RAIZ, detached: true, stdio: ["ignore", registro, registro], windowsHide: true }).unref();
 
-  for (let i = 0; i < 40 && agora !== "ligada"; i++) {
+  // Até 60 segundos: num PC lento, só carregar o Baileys leva mais de 20.
+  for (let i = 0; i < 120 && agora !== "ligada"; i++) {
     await esperar(500);
     agora = await situacaoDaTela();
   }
