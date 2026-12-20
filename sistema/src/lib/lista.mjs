@@ -5,21 +5,29 @@
  * Cada funcao mexe no negocio (e no registro de envios, quando e o caso) e devolve o
  * problema, em portugues, ou null quando deu certo. Quem chama e quem grava.
  */
+import { etapaDe, jaTeveContato, moverNoFunil } from "./funil.mjs";
 import { caminhos, gravarJson, gravarNegocios, lerJson, lerNegocios } from "./arquivos.mjs";
 import { validarMensagem } from "./regras.mjs";
 
 export const lerEnvios = () => lerJson(caminhos.envios, []);
 
+/** Tira do envio, ou, se ja recebeu, poe em Descartado no funil. */
 export function descartar(negocio) {
-  if (negocio.situacao === "enviado") return "já recebeu mensagem, não dá para descartar";
-  negocio.situacao = "descartado";
-  return null;
+  if (etapaDe(negocio) === "descartado") return "já estava descartado";
+  return moverNoFunil(negocio, "descartado");
 }
 
+/**
+ * Desfaz o descarte: volta para a etapa em que o lead estava antes. Quem ja teve contato (mandou
+ * mensagem pelo celular, respondeu "nao tenho interesse") nunca volta para Novo, senao entraria de
+ * novo no envio automatico.
+ */
 export function voltar(negocio) {
-  if (negocio.situacao !== "descartado") return "não estava descartado";
-  negocio.situacao = negocio.mensagem ? "pronto" : "novo";
-  return null;
+  if (etapaDe(negocio) !== "descartado") return "não estava descartado";
+  const anterior = [...(negocio.historico ?? [])].reverse().find((h) => h.para === "descartado")?.de;
+  let destino = anterior && anterior !== "descartado" ? anterior : "novo";
+  if (destino === "novo" && jaTeveContato(negocio)) destino = "contatado";
+  return moverNoFunil(negocio, destino);
 }
 
 /** A pessoa mandou a mensagem ela mesma, pelo link. */
@@ -29,8 +37,7 @@ export function marcarEnviadoPorMao(negocio, envios, agora = new Date()) {
   negocio.enviadoEm = agora.toISOString();
   negocio.enviadoPor = "mao";
   delete negocio.erro;
-  // Entra no registro para o envio pelo sistema nunca repetir esse numero. Nao conta no
-  // limite do dia, que e do envio pelo sistema.
+  // Entra no registro para o envio pelo sistema nunca repetir esse numero.
   if (negocio.telefone) envios.push({ telefone: negocio.telefone, n: negocio.n, em: negocio.enviadoEm, porMao: true });
   return null;
 }
@@ -82,7 +89,7 @@ export function guardarMensagem(negocios, negocio, texto) {
 
 /** Quem pode receber a mensagem unica: tem telefone, ainda nao recebeu e nao foi tirado. */
 export const recebeMensagemUnica = (negocio) =>
-  Boolean(negocio.telefone) && ["novo", "pronto", "falhou"].includes(negocio.situacao ?? "novo");
+  Boolean(negocio.telefone) && ["novo", "pronto", "falhou"].includes(negocio.situacao ?? "novo") && etapaDe(negocio) === "novo";
 
 /** "{nome}" vira o nome do negocio. E o unico campo que existe. */
 export const montarMensagemUnica = (texto, negocio) => String(texto).replace(/\{nome\}/gi, negocio.nome ?? "").trim();
@@ -142,6 +149,11 @@ const ACOES = {
   enviado: (negocio, envios) => marcarEnviadoPorMao(negocio, envios),
   desfazer: (negocio, envios) => desfazerEnvioPorMao(negocio, envios),
   repetir: (negocio) => tentarDeNovo(negocio),
+  // As etapas do funil. Descartado e o "descartar" de cima.
+  novo: (negocio) => moverNoFunil(negocio, "novo"),
+  contatado: (negocio) => moverNoFunil(negocio, "contatado"),
+  negociando: (negocio) => moverNoFunil(negocio, "negociando"),
+  fechado: (negocio) => moverNoFunil(negocio, "fechado"),
 };
 
 export const acaoExiste = (acao) => Object.hasOwn(ACOES, acao);

@@ -9,16 +9,52 @@ import { readFileSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { PORTA_DA_TELA, RAIZ, caminhos, gravarJson, lerPerfil } from "./lib/arquivos.mjs";
-import { comecarBusca, situacaoDaBusca } from "./lib/busca.mjs";
+import { ETIQUETAS, localDe } from "./lib/analise.mjs";
+import { NOMES_DAS_ETAPAS, etapaDe } from "./lib/funil.mjs";
+import { buscaAoVivo, comecarBusca, situacaoDaBusca } from "./lib/busca.mjs";
+import { lerBuscas } from "./lib/buscas.mjs";
 import { TIPOS, cancelarCampanha, guardarArquivo, lerCampanhas } from "./lib/campanhas.mjs";
 import { comecar, criarEnvio, enviarTeste, parar, retomarInterrompidos, situacaoDoEnvio, verAgendados } from "./lib/envio.mjs";
 import { acaoExiste, aplicar, aplicarMensagem, lerEnvios } from "./lib/lista.mjs";
 import { apagarLista, criarLista, lerTudo, moverLeads, renomearLista } from "./lib/listas.mjs";
-import { NOMES_DA_SITUACAO, enviadosHoje, intervaloMaximoMs, intervaloMs, limiteDoDia, montarFila } from "./lib/regras.mjs";
-import { ligar, sair, sessaoExiste, situacaoDaConexao, soltar } from "./lib/whatsapp.mjs";
+import { CAMPOS_DA_OFERTA, NOMES_DA_SITUACAO, enviadosHoje, faltaNaOferta, intervaloMaximoMs, intervaloMs, montarFila } from "./lib/regras.mjs";
+import { aoReceberMensagens, ligar, restricaoAtiva, sair, sessaoExiste, situacaoDaConexao, soltar } from "./lib/whatsapp.mjs";
+import { corrigirNoArquivo, receber } from "./lib/respostas.mjs";
+import { ehAutomatica, escrever, pararEscrita, situacaoDaEscrita } from "./lib/ia.mjs";
+import { abrirNoClaude, ondeAbrir } from "./lib/abrir.mjs";
+
+// As respostas que mexeram no funil, para a tela avisar. So em memoria: o que fica gravado
+// esta no lead (respostas, historico).
+const novidades = [];
+let contaDeNovidades = 0;
+function avisar(feito) {
+  novidades.push({ seq: ++contaDeNovidades, ...feito, texto: String(feito.texto ?? "").slice(0, 140) });
+  if (novidades.length > 30) novidades.splice(0, novidades.length - 30);
+}
+/** A primeira resposta de um lead passa pela IA, se houver: robo volta para Contatado, sem aviso. */
+async function conferirComIa(feito) {
+  const lead = lerTudo().negocios.find((n) => n.n === feito.n);
+  const segundos = (new Date(feito.em) - new Date(lead?.enviadoEm ?? feito.em)) / 1000;
+  if (lead && (await ehAutomatica({ nossa: lead.mensagem, resposta: feito.texto, segundos }))) {
+    if (!corrigirNoArquivo(feito.n, feito.id, "automatica")) return;
+  }
+  avisar(feito);
+}
+aoReceberMensagens((mensagens) => {
+  for (const feito of receber(mensagens)) {
+    if (feito.resultado === "automatica") continue;
+    if (feito.resultado === "negociando") void conferirComIa(feito).catch(() => avisar(feito));
+    else avisar(feito);
+  }
+});
 
 const PAGINA = path.join(RAIZ, "tela", "index.html");
 const FONTE = path.join(RAIZ, "tela", "fonte.woff2");
+const LEAFLET = path.join(RAIZ, "node_modules", "leaflet", "dist");
+const ARQUIVOS_DO_MAPA = {
+  "/mapa/leaflet.js": { arquivo: path.join(LEAFLET, "leaflet.js"), tipo: "text/javascript; charset=utf-8" },
+  "/mapa/leaflet.css": { arquivo: path.join(LEAFLET, "leaflet.css"), tipo: "text/css; charset=utf-8" },
+};
 const ENDERECOS = [`localhost:${PORTA_DA_TELA}`, `127.0.0.1:${PORTA_DA_TELA}`];
 const MAX_CORPO = 100_000;
 /** O maior arquivo que um envio leva (documento). O limite de cada tipo esta em campanhas.mjs. */
@@ -29,22 +65,34 @@ function estadoCompleto() {
   const envios = lerEnvios();
   const perfil = lerPerfil();
   return {
-    negocios,
+    // A etapa no funil vai pronta: a regra fica so em funil.mjs.
+    negocios: negocios.map((n) => ({ ...n, ...localDe(n.endereco), etapaFunil: etapaDe(n) })),
+    etapas: NOMES_DAS_ETAPAS,
     listas,
     /** Quantas mensagens prontas cada lista tem para sair. */
     filaPorLista: Object.fromEntries(listas.map((l) => [l.id, montarFila(negocios, envios, l.id).length])),
     nomes: NOMES_DA_SITUACAO,
-    conexao: situacaoDaConexao(),
+    conexao: { ...situacaoDaConexao(), restricao: restricaoAtiva() },
+    novidades,
     envio: situacaoDoEnvio(),
     /** Os envios guardados, do mais novo para o mais antigo. */
     campanhas: lerCampanhas().reverse().slice(0, 200),
     /** O que cada tipo de mensagem aceita, para a tela avisar antes de mandar o arquivo. */
     tipos: Object.fromEntries(Object.entries(TIPOS).map(([chave, t]) => [chave, { nome: t.nome, maximoMb: t.maximoMb ?? 0, extensoes: t.extensoes ? Object.keys(t.extensoes) : null }])),
-    limitePorDia: limiteDoDia(perfil),
     intervaloSegundos: Math.round(intervaloMs(perfil) / 1000),
     intervaloMaximoSegundos: Math.round(intervaloMaximoMs(perfil) / 1000),
     busca: situacaoDaBusca(),
+    /** O historico das buscas, da mais nova para a mais antiga. */
+    buscas: lerBuscas().slice(-100).reverse(),
+    etiquetas: ETIQUETAS,
     cidadeDoPerfil: perfil?.cidade ?? "",
+    /** O que a pessoa vende, como ela respondeu na tela "Seu negocio" (ou a IA gravou). */
+    oferta: Object.fromEntries([...CAMPOS_DA_OFERTA.map((c) => c.chave), "cidade"].map((k) => [k, perfil?.[k] ?? ""])),
+    faltaNaOferta: faltaNaOferta(perfil),
+    /** "Escrever com IA": se o Claude Code esta no computador, e a escrita em andamento. */
+    ia: situacaoDaEscrita(),
+    /** "Abrir no Claude": "app", "vscode" ou null (o botao some). */
+    abrirClaude: ondeAbrir(),
     enviadasHoje: enviadosHoje(envios.filter((e) => !e.porMao)),
     naFila: montarFila(negocios, envios).length,
   };
@@ -105,22 +153,39 @@ const acoes = {
     const problema = aplicar(n, acao);
     return problema ? frase(`O nº ${n} ${problema}`) : null;
   },
+  // A leitura de uma resposta estava errada: era robo, ou era gente.
+  "/api/resposta": ({ n, id, tipo }) => {
+    const problema = corrigirNoArquivo(n, id, tipo);
+    return problema ? frase(`O nº ${n} ${problema}`) : null;
+  },
   "/api/mensagem": ({ n, texto }) => {
     const problema = aplicarMensagem(n, texto);
     return problema ? frase(`A mensagem não foi guardada: ${problema}`) : null;
   },
-  "/api/ritmo": ({ limitePorDia, intervaloSegundos, intervaloMaximoSegundos }) => {
-    const limite = Number(limitePorDia);
+  "/api/perfil": (pedido) => {
+    const campos = [...CAMPOS_DA_OFERTA.map((c) => c.chave), "cidade"];
+    const novo = Object.fromEntries(campos.map((k) => [k, String(pedido?.[k] ?? "").trim().slice(0, 600)]));
+    const falta = faltaNaOferta(novo);
+    if (falta.length) return `Falta responder: ${falta.join(", ")}.`;
+    gravarJson(caminhos.perfil, { ...(lerPerfil() ?? {}), ...novo });
+    return null;
+  },
+  "/api/ia/escrever": ({ lista, n }) => escrever({ lista, n }),
+  "/api/abrir-claude": () => abrirNoClaude(),
+  "/api/ia/parar": () => {
+    pararEscrita();
+    return null;
+  },
+  "/api/ritmo": ({ intervaloSegundos, intervaloMaximoSegundos }) => {
     const minimo = Number(intervaloSegundos);
     const maximo = Number(intervaloMaximoSegundos);
-    if (!Number.isInteger(limite) || limite < 1) return "Mensagens por dia precisa ser um número inteiro, de 1 para cima.";
     if (!Number.isFinite(minimo) || minimo < 0 || !Number.isFinite(maximo) || maximo < 0) {
       return "A pausa precisa ser um número de segundos, de 0 para cima.";
     }
     if (maximo < minimo) return "Na pausa, o segundo número precisa ser igual ou maior que o primeiro.";
+    const { limitePorDia, ...perfil } = lerPerfil() ?? {};
     gravarJson(caminhos.perfil, {
-      ...(lerPerfil() ?? {}),
-      limitePorDia: limite,
+      ...perfil,
       intervaloSegundos: minimo,
       intervaloMaximoSegundos: maximo,
     });
@@ -192,6 +257,17 @@ const servidor = http.createServer(async (pedido, resposta) => {
     if (pedido.method === "GET" && caminho === "/fonte.woff2") {
       resposta.writeHead(200, { "Content-Type": "font/woff2", "Cache-Control": "max-age=86400" });
       resposta.end(readFileSync(FONTE));
+      return;
+    }
+    // O mapa da busca (Leaflet, BSD-2), servido da propria instalacao: nada vem de CDN.
+    const doMapa = ARQUIVOS_DO_MAPA[caminho];
+    if (pedido.method === "GET" && doMapa) {
+      resposta.writeHead(200, { "Content-Type": doMapa.tipo, "Cache-Control": "max-age=86400" });
+      resposta.end(readFileSync(doMapa.arquivo));
+      return;
+    }
+    if (pedido.method === "GET" && caminho === "/api/busca/ao-vivo") {
+      responder(resposta, 200, buscaAoVivo(new URL(pedido.url, "http://localhost").searchParams.get("desde")));
       return;
     }
     if (pedido.method === "GET" && caminho === "/api/ping") {

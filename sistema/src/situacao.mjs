@@ -1,14 +1,14 @@
-/** Resumo da prospeccao: o que tem na lista, o que ja saiu e o que cabe hoje. */
+/** Resumo da prospeccao: o que tem na lista e o que ja saiu. */
 import { lerPerfil } from "./lib/arquivos.mjs";
+import { ETAPAS, NOMES_DAS_ETAPAS, contarNoFunil } from "./lib/funil.mjs";
 import { lerEnvios } from "./lib/lista.mjs";
 import { lerTudo } from "./lib/listas.mjs";
-import { NOMES_DA_SITUACAO, enviadosHoje, faltaNaOferta, intervaloMaximoMs, intervaloMs, limiteDoDia, montarFila } from "./lib/regras.mjs";
+import { NOMES_DA_SITUACAO, enviadosHoje, faltaNaOferta, intervaloMaximoMs, intervaloMs, montarFila } from "./lib/regras.mjs";
 import { sessaoExiste } from "./lib/whatsapp.mjs";
 
 const { listas, negocios } = lerTudo();
 const envios = lerEnvios();
 const perfil = lerPerfil();
-const limite = limiteDoDia(perfil);
 const hoje = enviadosHoje(envios.filter((e) => !e.porMao));
 
 console.log("\nPreparação");
@@ -26,8 +26,11 @@ for (const lista of listas) {
   console.log(`  "${lista.nome}": ${dela.length} ${dela.length === 1 ? "lead" : "leads"}${partes.length ? ` (${partes.join(", ")})` : ""}`);
 }
 
+const noFunil = contarNoFunil(negocios);
+console.log(`\nFunil: ${ETAPAS.map((e) => `${noFunil[e]} ${NOMES_DAS_ETAPAS[e].toLowerCase()}`).join(", ")}`);
+
 console.log("\nEnvio pelo sistema");
-console.log(`  Hoje: ${hoje} de ${limite}`);
+console.log(`  Enviadas hoje: ${hoje}`);
 console.log(`  Prontas para sair, em todas as listas: ${montarFila(negocios, envios).length}`);
 console.log(`  Pausa entre mensagens: de ${Math.round(intervaloMs(perfil) / 1000)} a ${Math.round(intervaloMaximoMs(perfil) / 1000)} segundos`);
 

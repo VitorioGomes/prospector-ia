@@ -21,9 +21,16 @@ import {
 } from "./campanhas.mjs";
 import { lerEnvios } from "./lista.mjs";
 import { lerListas } from "./listas.mjs";
-import { MAX_FALHAS_SEGUIDAS, enviadosHoje, limiteDoDia, sortearPausaMs } from "./regras.mjs";
+import { MAX_FALHAS_SEGUIDAS, sortearPausaMs } from "./regras.mjs";
 import { normalizar } from "./telefone.mjs";
-import { acharNoWhatsapp, socketAtual } from "./whatsapp.mjs";
+import { acharNoWhatsapp, restricaoAtiva, socketAtual } from "./whatsapp.mjs";
+
+/** Por que o envio parou, quando o WhatsApp restringiu o numero. */
+export function textoDaRestricao(restricao) {
+  const ate = restricao.ate ? new Date(restricao.ate) : null;
+  const quando = ate ? ` até ${ate.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : "";
+  return `o WhatsApp restringiu este número para conversas novas${quando}. Espere passar e mande menos por dia`;
+}
 
 const estado = {
   rodando: false,
@@ -77,11 +84,20 @@ function montarEnvio({ tipo, texto, arquivo }) {
 }
 
 /** "Digitando" (ou "gravando") por alguns segundos antes de mandar, como uma pessoa faria. */
+/**
+ * Quanto tempo o "digitando..." aparece antes da mensagem: o de quem digita aquele texto
+ * (cerca de 4 letras por segundo, com folga), entre 3 e 14 segundos, com um pouco de acaso.
+ */
+export function tempoDigitando(texto, acaso = Math.random()) {
+  const letras = String(texto ?? "").length;
+  return Math.round(Math.min(14_000, Math.max(3_000, 1_500 + letras * 55)) * (0.85 + acaso * 0.3));
+}
+
 async function enviarComoGente(socket, destino, conteudo) {
   try {
     await socket.presenceSubscribe(destino);
     await socket.sendPresenceUpdate(conteudo.tipo === "audio" ? "recording" : "composing", destino);
-    await dormir(3000 + Math.random() * 4000);
+    await dormir(tempoDigitando(conteudo.texto));
     await socket.sendPresenceUpdate("paused", destino);
   } catch {
     /* nao mostrar "digitando" nunca pode impedir o envio */
@@ -89,10 +105,9 @@ async function enviarComoGente(socket, destino, conteudo) {
   await socket.sendMessage(destino, montarEnvio(conteudo));
 }
 
-const enviadasPeloSistemaHoje = (envios) => enviadosHoje(envios.filter((e) => !e.porMao));
 
 /** Grava o resultado relendo a lista: ela pode ter mudado enquanto a mensagem saia. */
-function registrar(id, resultado, erro, campanha, texto) {
+function registrar(id, resultado, erro, campanha, texto, destino = null) {
   const negocios = lerNegocios();
   const negocio = negocios.find((o) => o.id === id);
   if (!negocio) return;
@@ -104,6 +119,8 @@ function registrar(id, resultado, erro, campanha, texto) {
     negocio.situacao = "enviado";
     negocio.enviadoEm = agora;
     negocio.enviadoPor = "sistema";
+    // O endereco que o WhatsApp usou: e por ele que a resposta e achada.
+    if (destino) negocio.jid = destino;
     // Na mensagem igual para todos, o texto so existe agora: fica no lead, para o historico.
     negocio.mensagem = texto;
     delete negocio.erro;
@@ -139,10 +156,10 @@ export function comecar(campanhaId) {
     return "Esse envio não tem mais ninguém para receber.";
   }
   if (!socketAtual()) return "Conecte o número antes de enviar.";
-  const limite = limiteDoDia(lerPerfil());
-  const hoje = enviadasPeloSistemaHoje(envios);
-  if (hoje >= limite) {
-    return `O limite de hoje já foi usado (${hoje} de ${limite}). Aumente o número de mensagens por dia, ou envie amanhã.`;
+  const restricao = restricaoAtiva();
+  if (restricao) {
+    const texto = textoDaRestricao(restricao);
+    return `${texto[0].toUpperCase()}${texto.slice(1)}.`;
   }
 
   Object.assign(estado, {
@@ -208,7 +225,7 @@ export function parar() {
 
 /**
  * Chamado de tempos em tempos pela tela: comeca o envio agendado cuja hora chegou.
- * Se ainda nao da (numero desconectado, limite do dia usado), ele segue agendado e a tela
+ * Se ainda nao da (numero desconectado, restricao do WhatsApp), ele segue agendado e a tela
  * mostra o que esta faltando. Agendado que passou muito da hora nao sai sozinho.
  */
 export function verAgendados(agora = new Date()) {
@@ -244,12 +261,13 @@ async function rodar(campanha) {
         motivo = "a conexão com o WhatsApp caiu";
         break;
       }
-      const envios = lerEnvios();
-      const perfil = lerPerfil();
-      if (enviadasPeloSistemaHoje(envios) >= limiteDoDia(perfil)) {
-        motivo = "o limite de hoje foi atingido";
+      // Decisao do dono (28/11/2026): restricao do WhatsApp pausa o envio sozinho.
+      const restricao = restricaoAtiva();
+      if (restricao) {
+        motivo = textoDaRestricao(restricao);
         break;
       }
+      const envios = lerEnvios();
       const negocio = filaDaCampanha(lerNegocios(), envios, campanha)[0];
       if (!negocio) break;
 
@@ -258,8 +276,9 @@ async function rodar(campanha) {
       const texto = textoPara(campanha, negocio);
       let resultado;
       let erro;
+      let destino = null;
       try {
-        const destino = await acharNoWhatsapp(socket, negocio.telefone);
+        destino = await acharNoWhatsapp(socket, negocio.telefone);
         if (destino) {
           await enviarComoGente(socket, destino, { tipo: campanha.tipo, texto, arquivo: campanha.arquivo });
           resultado = "enviado";
@@ -271,7 +290,7 @@ async function rodar(campanha) {
         erro = String(falha?.message ?? falha).slice(0, 200);
       }
       // Grava a cada mensagem: se a tela fechar no meio, nada e mandado duas vezes.
-      registrar(negocio.id, resultado, erro, campanha, texto);
+      registrar(negocio.id, resultado, erro, campanha, texto, destino);
       estado.atual = null;
 
       if (resultado === "sem_whatsapp") {
@@ -296,7 +315,7 @@ async function rodar(campanha) {
 
       // So faz a pausa se ainda ha o que mandar.
       const depois = lerEnvios();
-      const temMais = filaDaCampanha(lerNegocios(), depois, campanha).length > 0 && enviadasPeloSistemaHoje(depois) < limiteDoDia(lerPerfil());
+      const temMais = filaDaCampanha(lerNegocios(), depois, campanha).length > 0;
       if (!temMais || pararPedido) continue;
       const pausa = sortearPausaMs(lerPerfil());
       estado.proximaEm = new Date(Date.now() + pausa).toISOString();

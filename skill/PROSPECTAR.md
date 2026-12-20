@@ -14,6 +14,8 @@ Funciona igual no Claude Code, no Gemini CLI e no Codex.
    do que a pessoa vende.
 3. O **envio**, do jeito que ela preferir: ela mesma, um por um, ou o sistema, sozinho, devagar,
    pelo número de WhatsApp que ela conectar.
+4. O **funil**, para ela acompanhar cada lead depois do envio: Novo, Contatado, Negociando,
+   Fechado e Descartado.
 
 **Você não escreve o sistema.** Ele está pronto na pasta `sistema/`. Você conversa, roda os
 comandos e escreve as mensagens.
@@ -29,7 +31,8 @@ comando e outro, entre nela em cada comando.
 
 ## Isto já foi usado?
 
-Rode `npm run situacao`. Ele mostra o que já está pronto: oferta, WhatsApp, listas e envios.
+Rode `npm run situacao`. Ele mostra o que já está pronto: oferta, WhatsApp, listas e envios. A
+oferta pode ter sido preenchida pela própria pessoa, na tela "Seu negócio".
 Se já existem leads e a oferta está preenchida, a pessoa está voltando: **não refaça a
 entrevista**, leia `prospeccao/perfil.json`, diga onde ela parou e pergunte o que quer fazer agora
 (buscar mais, escrever mensagens, enviar).
@@ -38,8 +41,8 @@ entrevista**, leia `prospeccao/perfil.json`, diga onde ela parou e pergunte o qu
 
 ## Regras que não se quebram
 
-1. **Não mexa no código de `sistema/src/`** enquanto estiver prospectando. Quantas mensagens
-   saem por dia e a pausa entre elas **é a pessoa quem define**, e isso se muda no
+1. **Não mexa no código de `sistema/src/`** enquanto estiver prospectando. Não há limite de
+   mensagens por dia, e a pausa entre elas **é a pessoa quem define**, no
    `prospeccao/perfil.json`, não no código.
 2. **Nunca invente nada sobre o negócio abordado.** Só entra na mensagem o que está na lista ou o
    que você leu no site dele. "Vi que vocês demoram para responder" é mentira se você não viu.
@@ -58,10 +61,19 @@ entrevista**, leia `prospeccao/perfil.json`, diga onde ela parou e pergunte o qu
 
 ## Passo 0 — Conferir a máquina
 
-Precisa de **Node 20 ou mais novo** (`node --version`). Se faltar, mande instalar em
-<https://nodejs.org> (opção LTS), fechar o terminal, abrir de novo e chamar você.
+Precisa de **Node 20 ou mais novo** (`node --version`).
 
-Dentro de `sistema/`, rode `npm install`. A primeira vez leva um ou dois minutos.
+**Quem instalou pelo instalador do Windows já tem tudo:** se existir uma pasta `node/` ao lado de
+`sistema/`, é o Node do Prospector, e o instalador o pôs no PATH. Se `node --version` não
+responder, peça para a pessoa fechar e abrir de novo o VS Code ou o app do Claude. Se ainda assim
+não responder, use o caminho inteiro: `..\node\node.exe` no lugar de `node` e
+`..\node\npm.cmd` no lugar de `npm`.
+
+Sem essa pasta e sem Node, mande instalar em <https://nodejs.org> (opção LTS) e abrir a conversa de
+novo.
+
+Dentro de `sistema/`, rode `npm install` **só se não existir `sistema/node_modules/`** (o instalador
+já traz). A primeira vez leva um ou dois minutos.
 
 ---
 
@@ -114,7 +126,7 @@ Copie `prospeccao/perfil.molde.json` para `prospeccao/perfil.json` e grave o que
 com as palavras dela. É desse arquivo que você lê a oferta nas próximas conversas, sem procurar
 nem perguntar de novo. Se ela mudar o que vende, atualize o arquivo.
 
-`limitePorDia`, `intervaloSegundos` e `intervaloMaximoSegundos` ficam como vieram até o Passo 5.
+`intervaloSegundos` e `intervaloMaximoSegundos` ficam como vieram até o Passo 5.
 
 ---
 
@@ -157,13 +169,61 @@ entrar em contato. A busca diz quantos ficaram de fora por isso.
 uma vez só; avise que esse primeiro passo demora um pouco mais. As buscas seguintes levam
 segundos.
 
-Leia o resultado para a pessoa: quantos leads novos e quantos com celular. Se vier pouco, tente
-outros termos ou uma cidade vizinha.
+Leia o resultado para a pessoa: quantos leads novos, quantos quentes e quantos com celular. Se
+vier pouco, tente outros termos ou uma cidade vizinha.
+
+**A busca visita o site de quem tem site próprio** e guarda o e-mail e as redes que achar lá
+(Instagram, Facebook, TikTok, YouTube, LinkedIn). É de graça e leva alguns segundos a mais. Quem
+não tem site, ou tem site que não abre, fica sem e-mail.
+
+### A nota de cada lead
+
+Cada negócio em `dados/negocios.json` tem o campo `analise`:
+
+- `pontos`, de 0 a 100, e `temperatura`: `quente` (70 ou mais), `morno` (45 a 69) ou `frio`.
+- `motivos`: de onde veio cada ponto, para explicar a nota à pessoa.
+- `lacunas`: o que falta no negócio. Os códigos são `sem-site`, `site-rede-social` (o site no
+  Google é o Instagram ou o Facebook), `so-plataforma` (Linktree, iFood e parecidos),
+  `sem-instagram` (não achamos), `nota-baixa` (abaixo de 4), `poucas-avaliacoes` (menos de 30) e
+  `sem-horario` (sem horário de funcionamento no Google).
+
+A nota é a mesma para qualquer oferta. Ela mede **contato e porte**:
+
+- **Contato, até 45 pontos:** celular com WhatsApp vale 30, telefone fixo vale 10, e-mail soma 8 e
+  Instagram soma 7.
+- **Porte, até 40 pontos:** pelo número de avaliações no Google.
+- **Reputação, até 15 pontos:** pela nota no Google.
+
+Ela não diz se o negócio precisa do que a pessoa vende. Para isso servem as `lacunas`: quem vende
+site procura `sem-site`, e quem vende gestão de Instagram procura `sem-instagram`. Se a pessoa
+pedir "separa os quentes" ou "os que não têm site", leia o arquivo e use o `mover` (abaixo).
+
+Os outros campos novos são `emails`, `redes` (`instagram`, `facebook`, `tiktok`, `youtube`,
+`linkedin`), `tipoSite` (`proprio`, `rede social`, `plataforma` ou `nenhum`), `lat` e `lon`.
+
+### O histórico das buscas
+
+```
+npm run buscas            as últimas 20 buscas, com o que cada uma trouxe
+```
+
+Fica em `dados/buscas.json`, inclusive as que deram erro, com o motivo.
 
 **Não dispare dezenas de buscas seguidas.** O Google limita quem busca demais em pouco tempo. Uma
 busca por nicho e por cidade, quando a pessoa pedir.
 
 A pessoa também pode buscar sozinha, na parte Buscar da tela. Os leads caem nos mesmos arquivos.
+
+### O mercado de uma lista (a Inteligência)
+
+Quando a pessoa perguntar como está o mercado que ela buscou ("o que falta nesses negócios?",
+"qual bairro abordar primeiro?"), mande para a parte **Inteligência** da tela. Ela mostra, da
+lista escolhida: quantos estão sem site e sem Instagram, uma barra por falta, a presença na
+internet e o ranking de bairros (quem tem mais leads quentes primeiro). Clicar numa falta ou num
+bairro abre os Leads só com eles.
+
+Para separar quem tem site de quem não tem, a parte **Leads** tem um filtro: "Sem site"
+(entram também os que só têm Instagram, Linktree ou link do WhatsApp) e "Com site".
 
 ### Organizar as listas
 
@@ -184,8 +244,10 @@ Cada lead fica em uma lista só. Se ela pedir "separa os que têm mais de 50 ava
 ## Passo 3 — Escrever as mensagens
 
 **Quem escreve as mensagens é você, aqui na conversa, quando a pessoa pede.** Depois de uma busca,
-ofereça escrever na hora. A tela não escreve sozinha: ela mostra quantos leads estão sem mensagem
-e o pedido pronto para a pessoa colar para você.
+ofereça escrever na hora. Quem tem o Claude Code no computador também pode clicar em **"Escrever
+com IA"** na tela (na lista, no envio ou na ficha do lead): a tela chama o Claude Code por trás,
+com as mesmas regras abaixo, e guarda as mensagens como "Pronto". As duas formas dão no mesmo
+lugar.
 
 **Antes de escrever, confira a oferta** em `prospeccao/perfil.json`. Se faltar algum dos quatro
 campos obrigatórios, volte ao Passo 1: a pessoa pode ter buscado pela tela antes de falar com
@@ -212,10 +274,22 @@ passam a "Pronto".
   oferta resolve (`problemaQueResolve`). Quem vende curso de precificação para confeitaria
   pergunta sobre preço; quem vende atendimento automático pergunta sobre o WhatsApp. Se a
   mensagem serviria para qualquer oferta, ela está errada.
-- **Curta:** de duas a quatro frases. Ninguém lê parede de texto de número desconhecido.
-- **Diz quem é**, com o `seuNome`, logo no começo.
-- **Tem uma coisa que só vale para aquele negócio:** o nome dele, o bairro, o tipo de serviço, a
-  quantidade de avaliações, algo que você leu no site. É isso que separa abordagem de panfleto.
+- **Curta:** duas ou três frases simples, até uns 300 caracteres. Ninguém lê parede de texto de
+  número desconhecido.
+- **Começa dizendo quem é**, com o `seuNome`, e o que faz, em poucas palavras. A pergunta vem no fim.
+- **Não cita nome de pessoa.** Quem lê quase sempre é um atendente, não o dono. Mesmo que o negócio
+  leve o nome do dono, fale "o consultório" ou "a clínica", nunca como se fosse o dono lendo.
+- **Quem lê é uma pessoa só:** cumprimente uma pessoa ("Oi, tudo bem?"), nunca "pessoal" ou "equipe", e
+  pergunte no singular ("quer ver uma ideia?"). "Vocês" só para falar do negócio ("o site de vocês").
+- **Tom gentil.** Nada que soe como cobrança ou ironia, como perguntar de que jeito o negócio se
+  vira sem aquilo que falta nele.
+- **Fala daquele negócio como quem conhece o ramo:** o nome do jeito que se fala, o serviço que ele
+  faz, o que o cliente dele quer saber antes de comprar, algo que você leu no site.
+- **Não recita os dados.** Nada de nota, número de avaliações, ficha, botão ou link do Google, nem
+  de contar como achou o negócio: soa como robô. A exceção é a oferta que é sobre isso.
+- **O que falta entra de leve**, sem apontar defeito ("não achei um site de vocês"), ou nem entra.
+- **Só diga que viu o que você abriu.** Saber que existe um Instagram não é ter visto o Instagram.
+- **Sem "bom dia" ou "boa tarde":** ninguém sabe a que horas a mensagem sai.
 - **Termina com uma pergunta fácil de responder**, ligada ao problema, não com uma oferta. A venda
   acontece na conversa, depois que respondem. Se houver `objetivoDaConversa`, a pergunta abre
   caminho para ele, sem pedir a reunião logo de cara.
@@ -312,14 +386,14 @@ Depois, um passo de cada vez:
    Conectar dispositivo. Só
    precisa ser feito uma vez: o número continua conectado nos dias seguintes. **Este é o único
    passo que depende da tela.**
-2. **O ritmo.** Pergunte, uma de cada vez: quantas mensagens por dia (padrão 20) e qual a pausa
-   entre uma e outra, que é uma faixa, "de tantos a tantos segundos" (padrão de 60 a 120). A cada
-   mensagem o sistema sorteia uma espera dentro da faixa; com o mesmo número nos dois, a pausa é
-   fixa. Grave em `limitePorDia`, `intervaloSegundos` e `intervaloMaximoSegundos`, no
-   `prospeccao/perfil.json`. A escolha é dela: não há teto nem horário proibido, e ela envia no
-   dia e na hora que quiser. Se ela pedir sua opinião, diga em uma frase que número novo mandando
-   muito e rápido para quem não conhece é o que o WhatsApp mais bloqueia, e respeite o que ela
-   decidir. **Num número novo, recomende 5 no primeiro dia.**
+2. **O ritmo.** Pergunte qual a pausa entre uma mensagem e outra, que é uma faixa, "de tantos a
+   tantos segundos" (padrão de 60 a 120). A cada mensagem o sistema sorteia uma espera dentro da
+   faixa; com o mesmo número nos dois, a pausa é fixa. Grave em `intervaloSegundos` e
+   `intervaloMaximoSegundos`, no `prospeccao/perfil.json`. Não há limite de mensagens por dia nem
+   horário proibido: ela envia quantas quiser, no dia e na hora que quiser, e assume o risco. Se
+   ela pedir sua opinião, diga em uma frase que número novo mandando muito e rápido para quem não
+   conhece é o que o WhatsApp mais bloqueia, e respeite o que ela decidir. **Num número novo,
+   recomende começar com uma lista pequena, de uns 5.**
 3. **Provar antes:** peça o número pessoal dela e rode
    `npm run enviar -- teste 88999990000 "Nome da lista"`. A primeira mensagem da lista chega no
    celular dela, do jeito que o negócio vai receber. Nada é registrado.
@@ -354,6 +428,51 @@ envio é de texto e começa na hora.
 
 ---
 
+## O funil: depois do envio
+
+Cada lead está numa etapa: **Novo** (ainda não foi abordado), **Contatado** (recebeu a
+mensagem), **Negociando** (respondeu e a conversa andou), **Fechado** (virou cliente) e
+**Descartado** (não quer, ou ela decidiu não abordar).
+
+- Quem recebe a mensagem vai sozinho para Contatado.
+- **Com a tela ligada, o sistema lê as respostas no WhatsApp conectado** e move o lead sozinho:
+  quem responde vai para Negociando; quem pede para parar ("não tenho interesse", "me tira da
+  lista") vai para Descartado; resposta automática de empresa ("em breve retornaremos", horário
+  de atendimento) fica guardada e não conta. Se ela mandar mensagem pelo celular para um lead em
+  Novo, ele vai para Contatado. **O sistema não responde nada**: quem conversa é ela. O que chega
+  com a tela fechada é lido quando ela liga de novo.
+- **Só recebe mensagem quem está em Novo.** Se ela falou com alguém por fora (ligou, foi até lá),
+  marque como Contatado e o sistema não manda mais nada para essa pessoa.
+- Quem já recebeu não volta para Novo.
+
+Quando ela contar como andou ("o 12 respondeu", "fechei com a academia X", "a pizzaria não quer"),
+mova o lead:
+
+```
+npm run marcar -- negociando 12
+npm run marcar -- fechado 12
+npm run marcar -- descartar 7          vale também para quem já recebeu
+npm run marcar -- contatado 5          falou com ele por fora
+npm run marcar -- novo 5               volta para Novo (só quem ainda não recebeu)
+```
+
+As respostas ficam no lead, em `respostas` (cada uma com `em`, `texto` e `tipo`: `resposta`,
+`parar` ou `automatica`), e a última que contou, em `respondeuEm`. Se ela perguntar "quem
+respondeu?", leia esses campos. A leitura automática pode errar: se uma mensagem
+automática contou como resposta, na ficha do lead há "É automática" (e "Foi uma pessoa", para o
+contrário). Se alguém foi para o lugar errado por outro motivo, mova com o comando abaixo.
+
+Se ela disser o nome e não o número, procure o `n` em `dados/negocios.json`. A etapa guardada fica
+no campo `etapa`, com a data em `etapaEm` e as mudanças em `historico`. Lead que nunca foi movido
+não tem `etapa`: vale a regra de cima (recebeu = Contatado). `npm run situacao` mostra quantos há
+em cada etapa.
+
+Na tela, a parte **Funil** mostra as cinco colunas, e ela arrasta o lead de uma para outra.
+Clicando num lead, abre a **ficha**: contatos, a nota explicada, o que falta no negócio, a
+mensagem e o histórico.
+
+---
+
 ## Passo 6 — Entregar
 
 Feche dizendo, em poucas linhas:
@@ -363,7 +482,9 @@ Feche dizendo, em poucas linhas:
 - que a tela, se ela quiser ver, está em `http://localhost:3210` (depois de reiniciar o
   computador, peça a você para abrir de novo);
 - que as respostas chegam no WhatsApp e a conversa a partir dali é dela;
-- que quem pedir para não receber mais deve ser descartado: ela te diz o número ou o nome.
+- que quem pedir para não receber mais deve ser descartado: ela te diz o número ou o nome;
+- que, quando um lead responder ou fechar, ela te conta e você move no funil (ou ela arrasta na
+  tela, na parte Funil).
 
 ---
 

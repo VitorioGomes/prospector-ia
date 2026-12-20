@@ -3,12 +3,10 @@ import { test } from "node:test";
 import {
   INTERVALO_MAXIMO_PADRAO_S,
   INTERVALO_PADRAO_S,
-  LIMITE_DIA_PADRAO,
   enviadosHoje,
   faltaNaOferta,
   intervaloMaximoMs,
   intervaloMs,
-  limiteDoDia,
   montarFila,
   sortearPausaMs,
   validarMensagem,
@@ -46,13 +44,6 @@ test("telefone: celular, variantes e exibicao", () => {
   assert.deepEqual(variantes("558836110000"), ["558836110000"]);
   assert.equal(exibir("5588999990000"), "(88) 99999-0000");
   assert.equal(exibir("558836110000"), "(88) 3611-0000");
-});
-
-test("limite do dia: e a pessoa quem define, sem teto", () => {
-  assert.equal(limiteDoDia(null), LIMITE_DIA_PADRAO);
-  assert.equal(limiteDoDia({ limitePorDia: 10 }), 10);
-  assert.equal(limiteDoDia({ limitePorDia: 500 }), 500);
-  assert.equal(limiteDoDia({ limitePorDia: 0 }), LIMITE_DIA_PADRAO);
 });
 
 test("pausa: a menor e a pessoa quem define", () => {
@@ -129,7 +120,13 @@ test("lista: descartar e voltar", () => {
   voltar(comMensagem);
   assert.equal(comMensagem.situacao, "pronto");
 
-  assert.match(descartar({ n: 3, situacao: "enviado" }), /já recebeu/);
+  // Quem ja recebeu vai para Descartado no funil, e a situacao continua "enviado".
+  const recebeu = { n: 3, situacao: "enviado" };
+  assert.equal(descartar(recebeu), null);
+  assert.equal(recebeu.situacao, "enviado");
+  assert.equal(recebeu.etapa, "descartado");
+  assert.equal(voltar(recebeu), null);
+  assert.equal(recebeu.etapa, "contatado");
   assert.match(voltar({ n: 4, situacao: "pronto" }), /não estava descartado/);
 });
 

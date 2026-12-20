@@ -29,7 +29,7 @@ function acharLista(estado, nome) {
 }
 
 function andamento(estado) {
-  const { envio, enviadasHoje, limitePorDia, filaPorLista } = estado;
+  const { envio, enviadasHoje, filaPorLista } = estado;
   const linhas = [];
   if (envio.rodando) {
     linhas.push(`Enviando para "${envio.lista.nome}": ${plural(envio.enviadas, "enviada", "enviadas")} agora, ${filaPorLista[envio.lista.id] ?? 0} na fila.`);
@@ -43,7 +43,7 @@ function andamento(estado) {
   } else {
     linhas.push("Nenhum envio rodando.");
   }
-  linhas.push(`Hoje: ${enviadasHoje} de ${limitePorDia}.`);
+  linhas.push(`Enviadas hoje: ${enviadasHoje}.`);
   return linhas.join("\n");
 }
 
@@ -69,7 +69,7 @@ await rodar(async () => {
 
   const lista = acharLista(estado, primeiro);
   await mandar("/api/envio/comecar", { lista: lista.id });
-  const quantas = Math.min(estado.filaPorLista[lista.id] ?? 0, Math.max(0, estado.limitePorDia - estado.enviadasHoje));
+  const quantas = estado.filaPorLista[lista.id] ?? 0;
   return (
     `Envio começou para "${lista.nome}": ${plural(quantas, "mensagem", "mensagens")}, com pausa de ${estado.intervaloSegundos} a ${estado.intervaloMaximoSegundos} segundos entre elas.\n` +
     "Ele continua com o terminal fechado; o computador precisa ficar ligado.\n" +

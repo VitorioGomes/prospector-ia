@@ -43,12 +43,14 @@ um caso novo, ele entra aqui.
 | "Todos os leads desta lista já receberam, ou não têm telefone" | Não sobrou ninguém para receber naquela lista | Buscar mais contatos, ou escolher outra lista |
 | "Já há um envio rodando" | Só roda um envio por vez | Esperar terminar, parar o que está rodando, ou agendar o novo |
 | "A hora marcada já passou" | O agendamento ficou no passado | Escolher outra hora, ou enviar agora |
-| Envio agendado não saiu na hora | O computador estava desligado, o número estava desconectado ou o limite do dia já tinha sido usado. A linha do envio diz qual | Abrir o envio na tela e clicar em "Enviar agora" ou "Continuar" |
-| Envio aparece como "Parado" | Bateu no limite do dia, a conexão caiu, a tela foi fechada no meio ou alguém parou | Abrir o envio na tela e clicar em "Continuar". Nada é mandado duas vezes |
+| Envio agendado não saiu na hora | O computador estava desligado ou o número estava desconectado. A linha do envio diz qual | Abrir o envio na tela e clicar em "Enviar agora" ou "Continuar" |
+| Envio aparece como "Parado" | A conexão caiu, o WhatsApp restringiu o número, a tela foi fechada no meio ou alguém parou | Abrir o envio na tela e clicar em "Continuar". Nada é mandado duas vezes |
 | "Para imagem, o arquivo precisa ser .jpg, .jpeg, .png, .webp" (ou parecido) | O arquivo não é do tipo escolhido | Trocar o tipo da mensagem ou o arquivo. Vídeo: .mp4. Áudio: .ogg, .opus, .mp3, .m4a |
 | "Não achei mais o arquivo deste envio" | O arquivo guardado em `dados/arquivos` foi apagado | Criar o envio de novo, escolhendo o arquivo |
 | A busca trouxe menos leads do que o pedido | É o que o Maps tem com telefone, naquela cidade, para aquele termo | Outros jeitos de dizer o nicho trazem mais |
 | Marcou como enviado sem ter enviado | Clicar em "Abrir no WhatsApp" já marca | Abrir o negócio e clicar em "Não enviei" |
+| O mapa não aparece na Buscar nem na Inteligência | O sistema foi atualizado e falta instalar o que o mapa usa | `npm install` dentro de `sistema/`, depois `npm run tela -- fechar` e `npm run tela` |
+| Alguém respondeu e o lead não mudou de etapa | A tela estava desligada, ou o número conectado não é o que enviou | `npm run tela`: o que chegou é lido ao ligar. Ou mover à mão |
 
 ## WhatsApp
 
@@ -61,7 +63,8 @@ um caso novo, ele entra aqui.
 | "Outro programa está usando esta mesma conexão" | A mesma pasta do sistema aberta em dois lugares | Deixar só uma tela aberta |
 | "Não consegui conectar ao WhatsApp" | Sem internet | Conferir a internet e, na parte Conexão da tela, clicar em "Gerar QR Code" |
 | Negócio fica como "Sem WhatsApp" | Telefone fixo sem WhatsApp Business | Normal. O negócio sai da fila sozinho |
+| "O WhatsApp restringiu este número para conversas novas" (faixa vermelha na tela, ou o motivo do envio parado) | O WhatsApp viu mensagens demais para quem não conhece o número. O número continua conversando com quem já falou com ele | **Esperar a hora que a faixa mostra.** O envio para sozinho e não começa enquanto durar. Depois, diminuir as mensagens por dia e aumentar a pausa. Não insistir com outro envio |
+| Um lead foi para Negociando ou Descartado sem motivo | A leitura das respostas entendeu errado a mensagem dele | Mover de volta: `npm run marcar -- contatado N` (ou arrastar na parte Funil da tela) |
 | "Parou porque 3 envios falharam em seguida" | Queda de internet, ou o WhatsApp restringiu o número | **Não insistir no mesmo dia.** Abrir o WhatsApp no celular do número e ver se há aviso de restrição. Se houver, parar o envio pelo sistema e seguir à mão |
 | "Parou porque a conexão com o WhatsApp caiu" | Internet instável | Esperar o número aparecer de novo no alto da tela, abrir o envio e clicar em "Continuar". Nada é mandado duas vezes |
-| "O limite de hoje já foi usado" | Já saiu a quantidade que a pessoa definiu para o dia | Amanhã, abrir o envio e clicar em "Continuar". Ou aumentar as mensagens por dia (na tela, na etapa do ritmo de um envio novo; pela conversa, `limitePorDia` no `prospeccao/perfil.json`) |
 | Negócio fica como "Falhou" | Aquele envio deu erro | Abrir o negócio e clicar em "Tentar de novo" |

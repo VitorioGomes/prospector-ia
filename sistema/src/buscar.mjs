@@ -25,6 +25,7 @@ try {
 
   console.log(`\nBusca em ${r.cidade}: ${r.termos.join(", ")}`);
   console.log(`  Leads novos: ${r.novos} (${r.celulares} com celular)${r.lista ? `, na lista "${r.lista.nome}"` : ""}`);
+  if (r.novos) console.log(`  Quentes (nota 70 ou mais): ${r.quentes} · com e-mail: ${r.comEmail} · com Instagram: ${r.comInstagram}`);
   if (r.pedidos && r.novos < r.pedidos) console.log(`  Você pediu ${r.pedidos}: foi o que a busca achou com telefone. Outros termos do mesmo nicho trazem mais.`);
   if (r.repetidos) console.log(`  Já estavam nas suas listas: ${r.repetidos}`);
   if (r.semTelefone) console.log(`  Sem telefone, deixados de fora: ${r.semTelefone}`);

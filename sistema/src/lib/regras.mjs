@@ -1,15 +1,16 @@
 /**
  * As regras do envio, sem WhatsApp e sem arquivo, para poderem ser testadas.
  *
- * Quantas mensagens por dia e quanto tempo entre uma e outra e a pessoa quem define, no
- * perfil (decisao do dono, 12/11/2026). A pausa e uma faixa, "de 20 segundos a 3 minutos":
+ * Nao ha limite de mensagens por dia (decisao do dono, 2026-12-11: "o usuario pode disparar
+ * quantas vezes quiser, ele assume o risco"). Quanto tempo entre uma e outra e a pessoa quem
+ * define, no perfil (12/11/2026). A pausa e uma faixa, "de 20 segundos a 3 minutos":
  * o sistema sorteia um tempo dentro dela a cada mensagem. Minimo igual ao maximo e pausa
  * fixa. O que nao muda: nunca duas vezes para o mesmo numero, e parar quando os envios
  * comecam a falhar em seguida.
  */
+import { etapaDe } from "./funil.mjs";
 
 /** Valem quando o perfil nao diz nada. */
-export const LIMITE_DIA_PADRAO = 20;
 export const INTERVALO_PADRAO_S = 60;
 export const INTERVALO_MAXIMO_PADRAO_S = 120;
 /** Falhas seguidas antes de parar: insistir com o WhatsApp recusando piora tudo. */
@@ -33,12 +34,6 @@ export const CAMPOS_DA_OFERTA = [
 /** Os nomes dos campos obrigatorios da oferta que ainda estao vazios. */
 export function faltaNaOferta(perfil) {
   return CAMPOS_DA_OFERTA.filter((c) => c.obrigatorio && !String(perfil?.[c.chave] ?? "").trim()).map((c) => c.nome);
-}
-
-export function limiteDoDia(perfil) {
-  const pedido = Number(perfil?.limitePorDia);
-  if (!Number.isFinite(pedido) || pedido < 1) return LIMITE_DIA_PADRAO;
-  return Math.floor(pedido);
 }
 
 /** A menor pausa entre uma mensagem e a seguinte, em milissegundos. */
@@ -103,6 +98,8 @@ export function montarFila(negocios, envios, lista = null) {
   for (const n of negocios) {
     if (lista && n.lista !== lista) continue;
     if (n.situacao !== "pronto" || !n.telefone || !n.mensagem) continue;
+    // Quem a pessoa ja moveu no funil (contatou por fora, esta negociando) nao recebe.
+    if (etapaDe(n) !== "novo") continue;
     if (jaReceberam.has(n.telefone)) continue;
     jaReceberam.add(n.telefone);
     fila.push(n);

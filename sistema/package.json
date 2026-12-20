@@ -8,6 +8,7 @@
   },
   "scripts": {
     "buscar": "node src/buscar.mjs",
+    "buscas": "node src/buscas.mjs",
     "mensagens": "node src/mensagens.mjs",
     "marcar": "node src/marcar.mjs",
     "listas": "node src/listas.mjs",
@@ -19,6 +20,7 @@
   },
   "dependencies": {
     "baileys": "^7.0.0-rc14",
+    "leaflet": "1.9.4",
     "pino": "^9.6.0",
     "qrcode": "^1.5.4"
   }

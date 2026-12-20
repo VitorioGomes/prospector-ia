@@ -6,6 +6,7 @@
  * o registro de quem ja recebeu, que impede mandar duas vezes para o mesmo numero. Para a
  * pessoa, na tela, e sempre "envio".
  */
+import { etapaDe } from "./funil.mjs";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -123,7 +124,7 @@ export function filaDaCampanha(negocios, envios, campanha) {
   for (const n of negocios) {
     if (n.lista !== campanha.lista.id || !n.telefone) continue;
     const podeTentar = n.situacao === "novo" || n.situacao === "pronto" || (n.situacao === "falhou" && n.campanha !== campanha.id);
-    if (!podeTentar || jaReceberam.has(n.telefone)) continue;
+    if (!podeTentar || jaReceberam.has(n.telefone) || etapaDe(n) !== "novo") continue;
     jaReceberam.add(n.telefone);
     fila.push(n);
   }

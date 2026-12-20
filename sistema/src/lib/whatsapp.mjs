@@ -15,6 +15,7 @@ import makeWASocket, { Browsers, DisconnectReason, fetchLatestBaileysVersion, us
 import pino from "pino";
 import QRCode from "qrcode";
 import { caminhos } from "./arquivos.mjs";
+import { textoDaMensagem } from "./respostas.mjs";
 import { variantes } from "./telefone.mjs";
 
 const MAX_TENTATIVAS = 5;
@@ -37,7 +38,29 @@ for (const nivel of ["info", "warn", "error"]) {
  * qr: a imagem do QR Code (data URL), so na fase "qr"
  * aviso: por que desligou, para a pessoa ler
  */
-const estado = { fase: "desligado", qr: null, numero: "", aviso: "" };
+const estado = { fase: "desligado", qr: null, numero: "", aviso: "", restricao: null };
+/** Quem quer saber das mensagens que chegam (o leitor de respostas). Recebe uma lista. */
+let aoChegar = null;
+
+/** Registra quem recebe as mensagens novas: fn([{ id, em, texto, deMim, jid, telefones }]). */
+export function aoReceberMensagens(fn) {
+  aoChegar = fn;
+}
+
+/**
+ * A restricao do WhatsApp a conversas novas ("reachout timelock"): o numero continua
+ * conversando com quem ja falou com ele, mas nao pode comecar conversa. O envio para
+ * enquanto ela durar. Devolve { ate } ou null.
+ */
+export function restricaoAtiva(agora = new Date()) {
+  const r = estado.restricao;
+  if (!r) return null;
+  if (r.ate && new Date(r.ate) <= agora) {
+    estado.restricao = null;
+    return null;
+  }
+  return r;
+}
 let socket = null;
 let tentativas = 0;
 /** Cada tentativa tem um numero. Evento de tentativa antiga e ignorado. */
@@ -55,6 +78,7 @@ export function sessaoExiste() {
 }
 
 export async function apagarSessao() {
+  estado.restricao = null;
   await rm(caminhos.sessao, { recursive: true, force: true });
 }
 
@@ -83,6 +107,9 @@ function desligar(aviso) {
   estado.qr = null;
   estado.numero = "";
   estado.aviso = aviso;
+  // A restricao fica: ela e do numero, nao da conexao. Sem isso, uma queda de internet com a
+  // pergunta ao religar falhando liberaria o envio com o numero ainda restrito. Ela vence
+  // sozinha na data, e some quando a sessao e apagada (pode entrar outro numero).
 }
 
 /** Comeca a conectar. Sem sessao, o WhatsApp devolve um QR Code, que aparece em situacaoDaConexao(). */
@@ -122,6 +149,14 @@ async function tentar() {
 
     s.ev.on("creds.update", () => void saveCreds());
 
+    // As mensagens que chegam (e as que a pessoa manda pelo celular), para o funil.
+    s.ev.on("messages.upsert", ({ messages }) => {
+      if (minha !== geracao || !aoChegar) return;
+      void traduzir(s, messages ?? [])
+        .then((lidas) => lidas.length && aoChegar(lidas))
+        .catch((erro) => console.error(new Date().toISOString(), "respostas", erro?.message ?? erro));
+    });
+
     s.ev.on("connection.update", (u) => {
       if (minha !== geracao) return;
 
@@ -132,11 +167,19 @@ async function tentar() {
         });
       }
 
+      if (u.reachoutTimeLock) {
+        const r = u.reachoutTimeLock;
+        estado.restricao = r.isActive ? { ate: r.timeEnforcementEnds ? new Date(r.timeEnforcementEnds).toISOString() : null, desde: new Date().toISOString() } : null;
+      }
+
       if (u.connection === "open") {
+        if (estado.fase !== "conectado") estado.conectadoEm = new Date().toISOString();
         estado.fase = "conectado";
         estado.qr = null;
         estado.numero = (s.user?.id ?? "").split(":")[0].split("@")[0];
         tentativas = 0;
+        // Pergunta se o numero ja esta restrito: o aviso de restricao so chega quando muda.
+        s.fetchAccountReachoutTimelock?.().catch(() => {});
         return;
       }
 
@@ -180,6 +223,38 @@ async function tentar() {
     if (minha !== geracao) return;
     desligar(`Não consegui conectar ao WhatsApp. ${erro?.message ?? ""}`.trim());
   }
+}
+
+/** So o que e conversa de uma pessoa: grupo, status e canal ficam de fora. */
+const ehConversa = (jid) => /@(s\.whatsapp\.net|lid)$/.test(jid ?? "");
+const digitosDe = (jid) => (/@s\.whatsapp\.net$/.test(jid ?? "") ? jid.split("@")[0].split(":")[0] : null);
+
+/**
+ * Do formato do Baileys para o do leitor de respostas. O WhatsApp esta trocando o numero por
+ * um endereco anonimo (o "lid"): o telefone vem ao lado (remoteJidAlt) ou e pedido ao mapa
+ * que o Baileys guarda.
+ */
+export async function traduzir(s, mensagens) {
+  const lidas = [];
+  for (const m of mensagens) {
+    const jid = m.key?.remoteJid;
+    if (!ehConversa(jid) || !m.message || m.message.protocolMessage) continue;
+    const telefones = [digitosDe(jid), digitosDe(m.key.remoteJidAlt)].filter(Boolean);
+    if (!telefones.length && jid.endsWith("@lid")) {
+      const pn = await s.signalRepository?.lidMapping?.getPNForLID?.(jid).catch(() => null);
+      if (digitosDe(pn)) telefones.push(digitosDe(pn));
+    }
+    const segundos = Number(m.messageTimestamp?.low ?? m.messageTimestamp ?? 0);
+    lidas.push({
+      id: m.key.id,
+      em: new Date(segundos ? segundos * 1000 : Date.now()).toISOString(),
+      texto: textoDaMensagem(m.message),
+      deMim: Boolean(m.key.fromMe),
+      jid,
+      telefones,
+    });
+  }
+  return lidas;
 }
 
 /** Desconecta o numero de vez: sai do "Aparelhos conectados" e apaga a sessao daqui. */

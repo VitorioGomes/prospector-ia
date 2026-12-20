@@ -15,6 +15,7 @@ export const caminhos = {
   mensagens: path.join(PASTA_DADOS, "mensagens.json"),
   envios: path.join(PASTA_DADOS, "envios.json"),
   campanhas: path.join(PASTA_DADOS, "campanhas.json"),
+  buscas: path.join(PASTA_DADOS, "buscas.json"),
   arquivos: path.join(PASTA_DADOS, "arquivos"),
   sessao: path.join(PASTA_DADOS, "whatsapp"),
 };

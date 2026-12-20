@@ -8,6 +8,7 @@
  * leem e gravam elas mesmas.
  */
 import { randomBytes } from "node:crypto";
+import { completar } from "./analise.mjs";
 import { caminhos, gravarJson, gravarNegocios, lerJson, lerNegocios } from "./arquivos.mjs";
 
 const TAMANHO_MAX_DO_NOME = 60;
@@ -58,10 +59,11 @@ export function arrumar(listas, negocios) {
 export function lerTudo() {
   const listas = lerListas();
   const negocios = lerNegocios();
-  if (arrumar(listas, negocios)) {
-    gravarListas(listas);
-    gravarNegocios(negocios);
-  }
+  const arrumou = arrumar(listas, negocios);
+  // Lead de antes da nota (28/11/2026), ou com a nota de uma formula antiga.
+  const completou = negocios.map(completar).some(Boolean);
+  if (arrumou) gravarListas(listas);
+  if (arrumou || completou) gravarNegocios(negocios);
   return { listas, negocios };
 }
 
